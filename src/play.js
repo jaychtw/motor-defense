@@ -234,9 +234,10 @@ function loop(ts){
 }
 async function init(){
  resize();save();let count=0;
- await Promise.all(['keyart','yard','front','rear','victory','defeat'].map(name=>new Promise((resolve,reject)=>{
+ const images=['keyart','yard','front','rear','victory','defeat','builders'];
+ await Promise.all(images.map(name=>new Promise((resolve,reject)=>{
    const image=pics[name]=new Image();
-   image.onload=()=>{document.getElementById('progress').textContent=tr('LOADING','載入中')+'   '+Math.round(++count*100/6)+'%';resolve()};
+   image.onload=()=>{document.getElementById('progress').textContent=tr('LOADING','載入中')+'   '+Math.round(++count*100/images.length)+'%';resolve()};
    image.onerror=()=>reject(new Error(name));image.src=url(name+'.webp')
  })));
  render();document.getElementById('loading').remove();requestAnimationFrame(loop)

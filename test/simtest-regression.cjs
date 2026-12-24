@@ -1,4 +1,4 @@
-// Run with node --test tests/simtest-regression.cjs. No browser or packages needed.
+// Run with node --test test/simtest-regression.cjs. No browser or packages needed.
 'use strict';
 const assert = require('node:assert/strict');
 const test = require('node:test');
@@ -45,7 +45,7 @@ test('deployment is transactional and the opening pair is guaranteed', () => {
   assert.equal(game.deploy(s,4),false);
   assert.equal(s.coins,0);
   assert.deepEqual([5,6,3].map(i=>s.units[i].line),[0,0,1]);
-  assert.equal(s.next,2);
+  assert.equal(s.next,4);
 });
 
 test('repositioning and swapping preserve debuffs, merging purges them', () => {
@@ -68,7 +68,7 @@ test('repositioning and swapping preserve debuffs, merging purges them', () => {
 });
 
 test('every tier gains more damage than a pair of its predecessors', () => {
-  assert.equal(game.stats.length,4);
+  assert.equal(game.stats.length,5);
   for (const line of game.stats) {
     assert.equal(line.length,3);
     let previous=0;
@@ -81,22 +81,82 @@ test('every tier gains more damage than a pair of its predecessors', () => {
   }
 });
 
-test('a fully merged board accommodates every purchase and caps at Apex', () => {
+test('five-line bags evolve Builders on schedule and leave room to merge', () => {
   const maxGold=150+game.waves.reduce((sum,[order])=>sum+25+
     [...order].reduce((a,k)=>a+game.bounties[k],0),0);
   for (let seed=0;seed<512;seed++) {
     const s=game.create(seed);
-    s.coins=maxGold;
+    s.coins=8*game.cost;
+    reinforce(s);
+    assert.equal(s.deployed,8);
+    assert.ok(s.units.some(u=>u?.line===4&&u.tier===2));
+    s.coins=12*game.cost;
+    reinforce(s);
+    assert.equal(s.deployed,20);
+    for(let line=0;line<game.stats.length;line++){
+      assert.ok(s.units.some(u=>u?.line===line&&u.tier===3));
+    }
+    s.coins=maxGold-s.deployed*game.cost;
     reinforce(s);
     assert.ok(s.coins<game.cost,'no mergeable pair on full board, seed '+seed);
     assert.equal(s.deployed,s.units.reduce((n,u)=>n+(u?2**(u.tier-1):0),0));
-    const apex=s.units.findIndex(u=>u?.tier===3);
+    const apex=s.units.findIndex((u,i)=>u?.tier===3 && s.units.some((v,j)=>
+      j!==i && v?.tier===3 && v.line===u.line));
+    assert.ok(apex>=0);
     const twin=s.units.findIndex((u,i)=>i!==apex && u?.tier===3 &&
                                              u.line===s.units[apex].line);
     assert.ok(twin>=0);
     assert.equal(game.move(s,twin,apex),'max');
     assert.equal(s.units[twin].tier,3);
     assert.equal(s.units[apex].tier,3);
+  }
+});
+
+// Isolate the first corner. On the outer lane the first turn is at p=554.
+function hookEncounter({boss=false,escort=false,tier=3,twin=false}={}){
+  const s=game.create(17);
+  s.next=4;
+  game.deploy(s,1);
+  s.units[1].tier=tier;
+  if(twin){
+    s.next=4;
+    game.deploy(s,3);
+    s.units[3].tier=tier;
+  }
+  game.start(s);
+  game.step(s,dt);
+  const e=s.enemies[0];
+  Object.assign(e,{hp:5000,maxHp:5000,p:574,timer:10,type:boss?4:0,lane:boss?1:2});
+  if(escort)s.enemies.push({...e,id:++s.serial,type:0,lane:2,p:574-(boss?155:105)-17});
+  s.events.length=0;
+  game.step(s,dt);
+  return {s,e,p:e.p,pulls:s.events.filter(ev=>ev.kind==='shot').map(ev=>ev.pull)};
+}
+
+test('Builder tethers retrace the turn and stop simultaneous pulls from stacking',()=>{
+  for(let tier=1;tier<=3;tier++){
+    const {s,e,p,pulls}=hookEncounter({tier,twin:true});
+    assert.deepEqual(pulls,[game.stats[4][tier-1].pull,0]);
+    assert.equal(e.dy,1);
+    assert.equal(e.x,499);
+    for(let i=0;i<14;i++)game.step(s,dt);
+    assert.ok(Math.abs(e.p-p+pulls[0])<1e-6);
+    assert.equal(e.dx,1);
+    assert.ok(e.x<499);
+    assert.equal(e.hp,5000-2*game.stats[4][tier-1].damage);
+  }
+});
+
+test('gantry resistance and lane spacing limit the available pull distance',()=>{
+  const bossHit=hookEncounter({boss:true});
+  assert.equal(bossHit.pulls[0],game.stats[4][2].pull*.35);
+  for(const boss of [true,false]){
+    const {s,e,pulls}=hookEncounter({boss,escort:true});
+    assert.ok(pulls[0]>0 && pulls[0]<=17.01);
+    for(let i=0;i<18;i++){
+      game.step(s,dt);
+      assert.ok(e.p-s.enemies[1].p>=(boss?155:105)-1e-6);
+    }
   }
 });
 

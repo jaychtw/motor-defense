@@ -1,6 +1,6 @@
 'use strict';
 const tierColors=['#60f5e7','#4bafff','#ff684b'];
-const linesVfx=['#ffe475','#ff9c3c','#58efff','#eb99ff'];
+const linesVfx=['#ffe475','#ff9c3c','#58efff','#eb99ff','#80ff9e'];
 const bayOrder=[3,6,4,5,2,8,1,7,10,11,0,9];
 function pair(a,b){return a&&b&&a!==b&&a.line===b.line&&a.tier===b.tier&&a.tier<3}
 function hasPair(){return s.units.some(u=>u&&s.units.some(v=>pair(u,v)))}
@@ -33,10 +33,12 @@ function muzzle(i,u,e){
   // Weapon mount centers in each original 3/4 sprite, in fractions of sprite size.
   const mount=pose.rear?[
     [[.42,-.30],[.42,-.20],[.42,-.28]],[[.18,-.31],[.22,-.4],[.12,-.36]],
-    [[.36,-.25],[.42,-.41],[.38,-.42]],[[.28,-.32],[.34,-.30],[.34,-.3]]
+    [[.36,-.25],[.42,-.41],[.38,-.42]],[[.28,-.32],[.34,-.30],[.34,-.3]],
+    [[.36,.06],[.34,.07],[.38,.06]]
   ]:[
     [[.34,-.26],[.39,-.07],[.39,.04]],[[.19,-.14],[.15,-.38],[.14,-.34]],
-    [[.33,-.05],[.38,-.37],[.37,-.34]],[[.21,-.29],[.21,-.22],[.29,-.22]]
+    [[.33,-.05],[.38,-.37],[.37,-.34]],[[.21,-.29],[.21,-.22],[.29,-.22]],
+    [[.335,.275],[.31,.318],[.389,.139]]
   ];
   const [a,b]=mount[u.line][u.tier-1];
   return [x+(pose.flip?-1:1)*d*a,y+19-d*.27+d*b]
@@ -53,6 +55,13 @@ function dispatch(ev){
     const [mx,my]=muzzle(bay,u,e);
     poses[u.id].t=clock;
     const heavy=u.tier===3||crit;
+    if(u.line===4){
+      feedback('winch',mx,my,c,ev.pull?.32:.17,{e,h,locked:ev.pull>0,tier:u.tier,id:u.id,bay});
+      sparks(x,cy,c,heavy?11:6,.74);
+      sound('whoosh',.27);sound('thud',heavy?.41:.24,.03);
+      if(ev.pull)sound('clink',.24,.075);
+      return
+    }
     feedback('bolt',mx,my,c,u.line===2?.17:.113,{tx:x,ty:cy,weight:heavy?6:3,line:u.line});
     if(u.line===1){
       feedback('ring',x,cy,c,.36,{r:MD.stats[1][u.tier-1].radius*.68});
@@ -158,10 +167,38 @@ function telegraph(e){
    const a=i*PI/2;stroke([x+(r-11)*Math.cos(a),y-12+(r-11)*.78*Math.sin(a),x+(r+9)*Math.cos(a),y-12+(r+9)*.78*Math.sin(a)],'#fff4a0',4)
  }g.restore()
 }
+function winch(o,f){
+ const {x,y,e,h,c,locked,tier}=o;
+ if(s.units[o.bay]?.id!==o.id)return;
+ const ex=e.x,ey=e.y-h*.51;
+ const dx=ex-x,dy=ey-y,length=Math.hypot(dx,dy);
+ if(length<2)return;
+ // The cable follows the same target through a bend before retracting.
+ const reach=prefs.motion?clamp(Math.min(f*7,(1-f)*4),0,1):1;
+ const tip=length*reach,thick=tier===3?7:5;
+ g.globalAlpha=Math.min(1,(1-f)*6);
+ g.translate(x,y);g.rotate(Math.atan2(dy,dx));
+ glow(0,0,22,c,.76);
+ stroke([0,0,tip,0],'#061522',thick+3);
+ stroke([0,0,tip,0],locked?c:'#cedeeb',thick);
+ g.save();g.setLineDash([3,8]);g.lineDashOffset=prefs.motion?f*48:0;
+ stroke([0,0,tip,0],'#273c4a',thick-1);g.restore();
+ stroke([0,-1,tip,-1],'#eaffff',1.25);
+ if(locked&&reach===1){
+   const r=13+3*tier;
+   glow(tip,0,r*2,c,.57);
+   ellipse(tip,0,r,r,null,'#072027',5);
+   ellipse(tip,0,r,r,null,c,3);
+   for(const side of [-1,1])stroke([tip-8,r*side,tip+4,r*side,tip+10,(r-8)*side],'#fff294',4)
+ }
+ plate(tip-15,-6,16,12,gold,'#152036',3,2);
+ stroke([tip-11,4,tip-7,-4,tip-4,-4],'#142231',3)
+}
 function fxDraw(o){
  const f=clamp((clock-o.t)/o.d,0,1),{x,y,c,k,tx,ty}=o;
  g.save();
- if(k==='spark'){
+ if(k==='winch')winch(o,f);
+ else if(k==='spark'){
    const px=x+o.vx*f,py=y+o.vy*f+46*f*f;
    g.globalAlpha=1-f;stroke([px,py,px-o.vx*.14,py-(o.vy+92*f)*.14],c,3);glow(px,py,6,c);
  }else if(k==='ring'){

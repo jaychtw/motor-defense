@@ -28,7 +28,11 @@
      {range:389,damage:44,interval:.65,chill:.43}],
     [{range:337,damage:19,interval:1.5,crit:2.6},
      {range:399,damage:43,interval:1.46,crit:2.6},
-     {range:441,damage:96,interval:1.4,crit:2.6}]
+     {range:441,damage:96,interval:1.4,crit:2.6}],
+    // Builders use hydraulic tethers. Pull is measured along the road.
+    [{range:336,damage:22,interval:1.57,pull:34},
+     {range:388,damage:50,interval:1.52,pull:55},
+     {range:458,damage:112,interval:1.46,pull:82}]
   ];
   // 0 Signal, 1 Cone, 2 STOP, 3 Speed Limit, 4 Gantry.
   // The numbers encode the launch order. Time between spawns varies by wave.
@@ -60,21 +64,17 @@
   }
   function deal(s) {
     if (!s.deck.length) {
-      // Two of each line per bag. Keep deployments independent of combat RNG.
-      s.deck = [0,0,1,1,2,2,3,3];
+      // Each bag guarantees two of every line. Fully merging the first two
+      // bags yields five Apex rigs. The third bag needs at most five more bays.
+      s.deck = stats.flatMap((_,line)=>[line,line]);
       for (let i=s.deck.length-1; i>0; --i) {
         const j = Math.floor(random(s)*(i+1));
         [s.deck[i],s.deck[j]] = [s.deck[j],s.deck[i]];
       }
-      // Four unique lines here would give 7 of each (4+2+1), filling all
-      // 12 bays without any possible merges. Force one pair early.
-      if (s.deployed===24 && new Set(s.deck.slice(0,4)).size===4) {
-        const j=s.deck.indexOf(s.deck[0],4);
-        [s.deck[3],s.deck[j]]=[s.deck[j],s.deck[3]];
-      }
-      if (s.deployed>=32) {
-        // With eight Apex rigs on the board, complete one line at a time.
-        s.deck=[...new Set(s.deck)].flatMap(line=>[line,line,line,line]);
+      if (s.deployed>=6*stats.length) {
+        // Only two free bays remain after 30 purchases (one III and one II
+        // per line). Deal the next bag as pairs for a guaranteed merge.
+        s.deck=[...new Set(s.deck)].flatMap(line=>[line,line]);
       }
     }
     return s.deck.shift();
@@ -82,7 +82,7 @@
   function create(seed = Date.now()) {
     return {
       seed:seed>>>0, timingSeed:(seed^0xDC5F31AA)>>>0, serial:0, phase:'prep', wave:1, hp:keep, coins:150,
-      units:Array(bays.length).fill(null), enemies:[], next:0, deck:[0,1,2,3,1,2,3],
+      units:Array(bays.length).fill(null), enemies:[], next:0, deck:[0,1,4,2,3,1,4,2,3],
       kills:0, merges:0, deployed:0, leaks:0, reward:0, events:[],
       time:0, elapsed:0, total:waves[0][0].length, remaining:waves[0][0].length,
       spawned:0, spawnAt:0
@@ -132,6 +132,7 @@
     s.enemies.push({id:++s.serial,type,x:path[0][0],y:path[0][1],dx:1,dy:0,
       p:0,lane:type===4?1:(s.spawned%2)*2,hp,maxHp:hp,
       mode:'walk',chill:0,frost:0,shield:false,aim:null,
+      haul:0,haulTime:0,pullLock:0,nextPullAt:0,
       timer:1.25+random(s,'timingSeed')*1.9});
   }
   function point(e) {
@@ -199,7 +200,14 @@
     if (e.type===1 && e.mode==='special') speed*=1.62;
     if (e.mode==='attack') speed*=.28;
     if (e.chill>0) speed*=1-e.frost;
-    e.p=Math.max(e.p,Math.min(limit,e.p+dt*speed));
+    e.pullLock=Math.max(0,e.pullLock-dt);
+    if (e.haulTime>0) {
+      // Interpolate along the lane so even a hook at a bend retraces the turn.
+      const step=e.haul*Math.min(1,dt/e.haulTime);
+      e.p-=step;
+      e.haul-=step;
+      e.haulTime=Math.max(0,e.haulTime-dt);
+    } else e.p=Math.max(e.p,Math.min(limit,e.p+dt*speed));
     point(e);
     if (e.p<finish) return;
     const amount=Math.min(s.hp,damage[e.type]);
@@ -209,6 +217,24 @@
     e.hp=0;
     s.events.push({kind:'leak',enemy:e,amount});
     if (s.hp<=0) s.phase='lost';
+  }
+  function grapple(s,e,distance) {
+    if (!distance || e.hp<=0 || e.pullLock>0 || e.p<e.nextPullAt) return 0;
+    // Leave room for the next unit in the lane and for both sides of a gantry.
+    let floor=105;
+    for (const other of s.enemies) {
+      if (other===e || other.hp<=0 || other.p>e.p) continue;
+      if (e.type===4 || other.type===4) floor=Math.max(floor,other.p+155);
+      else if (e.lane===other.lane) floor=Math.max(floor,other.p+105);
+    }
+    const pull=Math.min(distance*(e.type===4 ? .35 : 1),e.p-floor);
+    if (pull<=0) return 0;
+    e.haul=pull;
+    e.haulTime=.22;
+    e.pullLock=1.1;
+    // Even several cranes with freeze support cannot pin a unit forever.
+    e.nextPullAt=e.p+16;
+    return pull;
   }
   function hit(s,e,power,crit) {
     const amount=Math.round(power*(e.shield ? .46 : 1));
@@ -239,8 +265,10 @@
     if (u.cooldown>0) return;
     if (!u.burst) u.volley++;
     const crit=!!spec.crit && u.volley%3===0;
-    s.events.push({kind:'shot',bay,enemy,crit});
+    const shot={kind:'shot',bay,enemy,crit};
+    s.events.push(shot);
     hit(s,enemy,spec.damage*(crit?spec.crit:1),crit);
+    if (spec.pull) shot.pull=grapple(s,enemy,spec.pull);
     if (spec.chill) {
       const frost=spec.chill*(enemy.type===4 ? .6 : 1);
       if (!enemy.chill || frost>=enemy.frost || enemy.chill<.16) {
@@ -299,10 +327,12 @@
       march(s,e,dt,limits[e.lane]);
       // Fast runners can overtake in the other lane. The gantry straddles
       // both lanes, so its escort gathers behind it under sustained fire.
-      if (e.type===4) limits.fill(e.p-155);
+      // Reserve the entire retreat before followers advance into the gap.
+      const rear=e.p-e.haul;
+      if (e.type===4) limits.fill(rear-155);
       else {
-        limits[e.lane]=e.p-105;
-        limits[1]=e.p-155;
+        limits[e.lane]=rear-105;
+        limits[1]=Math.min(limits[1],rear-155);
       }
       if (s.phase==='lost') {
         s.enemies=s.enemies.filter(e=>e.hp>0);

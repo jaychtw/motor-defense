@@ -223,9 +223,11 @@ function manual(){
   textFit(tr('D   Deploy      Space   Wave      F   Speed      P   Pause','D  部署     空白鍵  開始     F  倍速     P  暫停'),W/2,y+710,21,cyan,'center',696);
   textFit(tr('Tab or arrows to select   /   Enter to confirm   /   Esc to go back','Tab 或方向鍵選取    /    Enter 確認    /    Esc 返回'),W/2,y+754,20,ice,'center',681,600)
  }else if(bookTab===1){
-   const line=page;
-   textFit(lines()[line].toUpperCase(),W/2,y+211,35,ice,'center',670,900,true);
-   const desc=tr(['Locks on to the lead target. Twin plasma guns from tier II.','Mortars hit nearby enemies for 68% splash damage.','Water cannons slow targets so other units can fire longer.','Every third volley hits for 2.6 times normal damage.'],['瞄準最前方的敵人。二級起配備雙管電漿砲。','迫擊砲對目標周圍的敵軍造成 68% 濺射傷害。','水砲讓敵軍減速，延長其他車輛的攻擊時間。','每第三次射擊造成 2.6 倍暴擊傷害。']);
+   const line=page,roster=lines(),n=roster.length;
+   textFit(String(line+1).padStart(2,'0')+' / '+String(n).padStart(2,'0'),x+34,y+211,21,muted);
+   textFit(roster[line].toUpperCase(),W/2,y+211,35,ice,'center',395,900,true);
+   textFit(roles()[line],x+w-34,y+211,20,gold,'right',142,900,true);
+   const desc=tr(['Locks on to the lead target. Twin plasma guns from tier II.','Mortars hit nearby enemies for 68% splash damage.','Water cannons slow targets so other units can fire longer.','Every third volley hits for 2.6 times normal damage.','Winches pull enemies back along the road. Bosses resist the pull.'],['瞄準最前方的敵人。二級起配備雙管電漿砲。','迫擊砲對目標周圍的敵軍造成 68% 濺射傷害。','水砲讓敵軍減速，延長其他車輛的攻擊時間。','每第三次射擊造成 2.6 倍暴擊傷害。','絞盤會將敵軍沿原路往回拉。首領被拉回的距離較短。']);
    textFit(desc[line],W/2,y+259,22,muted,'center',700,600);
    for(let i=0;i<3;i++){
      const a=MD.stats[line][i],cx=x+143+i*236,cy=y+437,co=[cyan,'#7cbfff','#ff975a'][i];
@@ -234,12 +236,19 @@ function manual(){
      textFit(['I','II','III'][i],cx,y+331,25,co,'center',50,900);
      sprite(line,i+1,cx,cy,153+i*21);
      textFit(vehicleNames()[line][i],cx,y+550,22,ice,'center',202);
-     textFit(line===0?['≤ 100 cc','≤ 500 cc','> 1000 cc'][i]:line===1?'Ø '+(a.radius*2):line===2?'−'+Math.round(a.chill*100)+'%':'×2.6',cx,y+584,19,co,'center',200);
+     const ability=a.pull?tr('PULL ','牽引距離 ')+a.pull:a.radius?'Ø '+a.radius*2:a.chill?'−'+Math.round(a.chill*100)+'%':a.crit?'×'+a.crit:['≤ 100 cc','≤ 500 cc','> 1000 cc'][i];
+     textFit(ability,cx,y+584,19,co,'center',200);
      textFit((a.shots===2?'2 × ':'')+a.damage+tr(' DMG',' 傷害')+' / '+a.interval+tr(' s',' 秒'),cx,y+626,19,ice,'center',199,700);
    }
-   square('prev',tr('Previous line','上一車系'),x+27,y+696,82,'left',()=>{page=(page+3)%4});
-   square('next',tr('Next line','下一車系'),x+w-109,y+696,82,'right',()=>{page=(page+1)%4});
-   textFit(roles()[line]+'   /   0'+(line+1)+' — 04',W/2,y+739,25,gold,'center',496,900,true)
+   square('prev',tr('Previous line','上一車系'),x+27,y+696,82,'left',()=>{page=(page+n-1)%n});
+   roster.forEach((name,j)=>{
+     const cx=W/2+(j-(n-1)/2)*103;
+     const on=hot('line'+j,name,cx-46,y+696,92,82,()=>{page=j});
+     plate(cx-46,y+696,92,82,j===page?'#18505c':'#0a1929',on?ice:j===page?cyan:'#466079',11,j===page?3:2);
+     sprite(j,1,cx,y+736,71);
+     if(j===page)rect(cx-29,y+775,58,4,cyan);
+   });
+   square('next',tr('Next line','下一車系'),x+w-109,y+696,82,'right',()=>{page=(page+1)%n});
  }else{
    const copy=tr([
     ['Green marches. Yellow marks a bay.','Red fires a stun beam at the marked bay.'],

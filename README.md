@@ -18,8 +18,11 @@ Each deployment costs 50 coins. The button shows the next vehicle. Choose an emp
 | Construction | Forklift | Bulldozer | Mining Truck | Splash damage |
 | Emergency | Patrol Car | Fire Engine | Crash Tender | Slows targets |
 | Sports | Mini Hatch | Sport Sedan | GT Supercar | Critical hit every third volley |
+| Builders | Mini Excavator | Full-Size Excavator | Ultra-Heavy-Lift Crane | Winches pull enemies back along the road |
 
 Two matching vehicles evolve into one of the next tier. Merging also clears a stun. Tier III is the limit. Select a vehicle to see its reach. The four island bays cover multiple sections of road.
+
+The fourth and eighth deployments are Mini Excavators. Combine them into a Full-Size Excavator, then merge two of those for an Ultra-Heavy-Lift Crane. Place Builders where the pull brings enemies back into another vehicle's range. A blocked lane shortens the pull, and the Overlord moves only 35% of the normal distance. Enemies must regain ground before another winch can pull them again.
 
 A green light means a Signal Warrior is marching. Yellow marks a bay for attack. Red fires a stun beam. Move the vehicle during the warning to evade it. The Overlord on wave 10 can stun nearby bays at once, and a single breach by the boss destroys the gate.
 
@@ -42,7 +45,7 @@ The game supports landscape and portrait layouts, optional English callouts, red
 
 ## Project
 
-- `src/sim.js` implements simulation, three parallel movement lanes, the vehicle deck, four weapon profiles, status effects and the wave schedule.
+- `src/sim.js` implements simulation, three parallel movement lanes, the vehicle deck, five weapon profiles, status effects and the wave schedule.
 - `src/enemy.js` draws animated articulated Trafficon with cached body poses and dynamic lights.
 - `src/base.js`, `src/ui.js`, `src/world.js` and `src/play.js` handle assets, localization, input, audio, battlefield rendering, menus and the frame loop.
 - `assets/` holds the front and rear vehicle sheets, environment, key art and prerecorded MP3 clips.

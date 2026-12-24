@@ -48,14 +48,16 @@ const cyan='#70f6ff',gold='#ffca47',ice='#eaf6ff',muted='#a4bfd2',red='#ff745b',
 const PI=Math.PI,TAU=2*PI,clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),lerp=(a,b,t)=>a+(b-a)*t;
 const vehicleNames=()=>tr([
  ['Scooter','Mid Motorcycle','Large Motorcycle'],['Forklift','Bulldozer','Mining Truck'],
- ['Patrol Car','Fire Engine','Crash Tender'],['Mini Hatch','Sport Sedan','GT Supercar']
+ ['Patrol Car','Fire Engine','Crash Tender'],['Mini Hatch','Sport Sedan','GT Supercar'],
+ ['Mini Excavator','Full-Size Excavator','Ultra-Heavy-Lift Crane']
 ],[
  ['輕型速克達','中型重機','大型重機'],['堆高機','推土機','礦用卡車'],
- ['巡邏車','消防車','機場消防車'],['迷你掀背車','運動房車','GT 超跑']
+ ['巡邏車','消防車','機場消防車'],['迷你掀背車','運動房車','GT 超跑'],
+ ['迷你挖土機','大型挖土機','超重型起重機']
 ]);
 const unitName=u=>vehicleNames()[u.line][u.tier-1];
-const roles=()=>tr(['RAPID FIRE','SPLASH','SLOW','CRITICAL'],['高速連射','範圍轟擊','緩速水砲','精準暴擊']);
-const lines=()=>tr(['Motorcycles','Construction','Emergency','Sports cars'],['機車','工程車','緊急車輛','跑車']);
+const roles=()=>tr(['RAPID FIRE','SPLASH','SLOW','CRITICAL','WINCH PULL'],['高速連射','範圍轟擊','緩速水砲','精準暴擊','絞盤牽引']);
+const lines=()=>tr(['Motorcycles','Construction','Emergency','Sports cars','Builders'],['機車','工程車','緊急車輛','跑車','營建車隊']);
 const enemyNames=()=>tr(['Signal Warrior','Cone Runner','Stop Guard','Speed Trap','Overlord'],['號誌戰士','三角錐疾兵','停車護衛','速限機甲','龍門架霸主']);
 const enemyHeights=[107,89,115,108,162];
 function resize(){
@@ -148,7 +150,18 @@ function icon(type,x,y,z,color=ice){
   }
   g.restore()
 }
+// Front and rear cells have different silhouettes. Fit each without stretching the boom.
+const builderCells=[
+  [[18,80,454,410],[490,4,530,484],[1030,5,504,484]],
+  [[24,595,433,423],[479,510,536,508],[1028,509,502,510]]
+];
 function sprite(line,tier,x,y,size,flip=false,rear=false){
+  if(line===4){
+    const [sx,sy,w,h]=builderCells[+rear][tier-1],k=size/Math.max(w,h);
+    g.save();g.translate(x,y);if(flip)g.scale(-1,1);
+    g.drawImage(pics.builders,sx,sy,w,h,-w*k/2,-h*k/2,w*k,h*k);
+    g.restore();return
+  }
   const b=rear?[0,354,719,1086]:[0,362,724,1086];
   const sx=(rear?[[0,362,724,1086,1448],[0,354,724,1086,1448],[0,357,724,1086,1448]]:
     [[0,362,724,1086,1448],[0,360,723,1086,1448],[0,362,724,1086,1448]])[tier-1];
